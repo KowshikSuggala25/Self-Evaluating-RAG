@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+  <defs>
+    <style>
+      .title { font: 700 28px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .h { font: 700 16px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .t { font: 500 13px 'Segoe UI', Arial, sans-serif; fill: #1e293b; }
+      .ok { fill: #ecfdf5; stroke: #16a34a; stroke-width: 2; rx: 14; ry: 14; }
+      .warn { fill: #fffbeb; stroke: #d97706; stroke-width: 2; rx: 14; ry: 14; }
+      .line { stroke: #0f766e; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+      .lineWarn { stroke: #d97706; stroke-width: 3; fill: none; marker-end: url(#arrowWarn); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrowWarn" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <text x="36" y="48" class="title">Rate-Limit and Fallback Workflow</text>
+
+  <rect x="110" y="120" width="250" height="90" class="ok"/>
+  <text x="130" y="156" class="h">Gemini API Call</text>
+  <text x="130" y="180" class="t">Relevance / Generate / Verify</text>
+
+  <rect x="430" y="120" width="280" height="90" class="warn"/>
+  <text x="450" y="156" class="h">Detect API State</text>
+  <text x="450" y="180" class="t">Check: 429, quota, network, config</text>
+
+  <rect x="770" y="120" width="230" height="90" class="ok"/>
+  <text x="790" y="156" class="h">Healthy Path</text>
+  <text x="790" y="180" class="t">Continue model pipeline</text>
+
+  <rect x="1050" y="120" width="250" height="90" class="warn"/>
+  <text x="1070" y="156" class="h">Rate-Limited Path</text>
+  <text x="1070" y="180" class="t">Capture retry-after seconds</text>
+
+  <rect x="250" y="300" width="350" height="110" class="warn"/>
+  <text x="270" y="338" class="h">Heuristic Relevance Mode</text>
+  <text x="270" y="362" class="t">Stop further relevance API calls</text>
+  <text x="270" y="386" class="t">Match terms locally in chunks</text>
+
+  <rect x="700" y="300" width="350" height="110" class="warn"/>
+  <text x="720" y="338" class="h">Local Answer Extraction</text>
+  <text x="720" y="362" class="t">Intent-aware field extraction</text>
+  <text x="720" y="386" class="t">Concise response instead of blob dump</text>
+
+  <rect x="430" y="500" width="520" height="130" class="warn"/>
+  <text x="450" y="542" class="h">Heuristic Verification + UI Notice</text>
+  <text x="450" y="566" class="t">- Compute support ratio from retrieved context</text>
+  <text x="450" y="590" class="t">- Show small fallback info box with retry-after hint</text>
+
+  <line x1="360" y1="165" x2="430" y2="165" class="line"/>
+  <line x1="710" y1="165" x2="770" y2="165" class="line"/>
+  <line x1="1000" y1="165" x2="1050" y2="165" class="lineWarn"/>
+
+  <line x1="1160" y1="210" x2="875" y2="300" class="lineWarn"/>
+  <line x1="1050" y1="210" x2="500" y2="300" class="lineWarn"/>
+  <line x1="600" y1="410" x2="620" y2="500" class="lineWarn"/>
+  <line x1="875" y1="410" x2="760" y2="500" class="lineWarn"/>
+
+  <text x="36" y="708" class="t">Goal: keep answers available and understandable even when free-tier quota is temporarily exhausted.</text>
+</svg>

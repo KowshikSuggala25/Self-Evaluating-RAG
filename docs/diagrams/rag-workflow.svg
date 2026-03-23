@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="780" viewBox="0 0 1400 780">
+  <defs>
+    <style>
+      .title { font: 700 28px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .h { font: 700 16px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .t { font: 500 13px 'Segoe UI', Arial, sans-serif; fill: #1e293b; }
+      .s { fill: #ecfeff; stroke: #0891b2; stroke-width: 2; rx: 14; ry: 14; }
+      .d { fill: #eef2ff; stroke: #4f46e5; stroke-width: 2; rx: 14; ry: 14; }
+      .line { stroke: #0ea5e9; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+      .line2 { stroke: #4f46e5; stroke-width: 3; fill: none; marker-end: url(#arrow2); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0ea5e9"/>
+    </marker>
+    <marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#4f46e5"/>
+    </marker>
+  </defs>
+
+  <text x="36" y="48" class="title">RAG Pipeline Workflow</text>
+
+  <rect x="70" y="120" width="220" height="90" class="s"/>
+  <text x="90" y="155" class="h">1. Query Intake</text>
+  <text x="90" y="180" class="t">User question + config</text>
+
+  <rect x="340" y="120" width="220" height="90" class="s"/>
+  <text x="360" y="155" class="h">2. Retrieval</text>
+  <text x="360" y="180" class="t">Top chunks by similarity</text>
+
+  <rect x="610" y="120" width="220" height="90" class="s"/>
+  <text x="630" y="155" class="h">3. Relevance Filter</text>
+  <text x="630" y="180" class="t">LLM or heuristic fallback</text>
+
+  <rect x="880" y="120" width="220" height="90" class="s"/>
+  <text x="900" y="155" class="h">4. Answer Generation</text>
+  <text x="900" y="180" class="t">Grounded response draft</text>
+
+  <rect x="1150" y="120" width="200" height="90" class="s"/>
+  <text x="1170" y="155" class="h">5. Fact Check</text>
+  <text x="1170" y="180" class="t">Score + rationale</text>
+
+  <rect x="520" y="300" width="360" height="110" class="d"/>
+  <text x="540" y="338" class="h">6. Decision Engine</text>
+  <text x="540" y="362" class="t">Approve if score >= threshold</text>
+  <text x="540" y="386" class="t">Reject if hallucination/high risk</text>
+
+  <rect x="230" y="520" width="330" height="120" class="s"/>
+  <text x="250" y="558" class="h">7A. Approved Response</text>
+  <text x="250" y="582" class="t">- Show concise answer</text>
+  <text x="250" y="606" class="t">- Show verification details</text>
+
+  <rect x="820" y="520" width="350" height="120" class="d"/>
+  <text x="840" y="558" class="h">7B. Cautious Response</text>
+  <text x="840" y="582" class="t">- Safety rejection message or</text>
+  <text x="840" y="606" class="t">- Heuristic fallback explanation</text>
+
+  <line x1="290" y1="165" x2="340" y2="165" class="line"/>
+  <line x1="560" y1="165" x2="610" y2="165" class="line"/>
+  <line x1="830" y1="165" x2="880" y2="165" class="line"/>
+  <line x1="1100" y1="165" x2="1150" y2="165" class="line"/>
+
+  <line x1="1250" y1="210" x2="700" y2="300" class="line2"/>
+  <line x1="640" y1="410" x2="440" y2="520" class="line"/>
+  <line x1="760" y1="410" x2="980" y2="520" class="line2"/>
+
+  <text x="36" y="730" class="t">Controls: threshold, agent temperatures, max tokens, and custom system instructions.</text>
+</svg>

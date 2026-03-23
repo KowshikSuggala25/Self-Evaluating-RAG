@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="700" viewBox="0 0 1300 700">
+  <defs>
+    <style>
+      .title { font: 700 28px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .h { font: 700 17px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .t { font: 500 13px 'Segoe UI', Arial, sans-serif; fill: #1e293b; }
+      .box { fill: #f8fafc; stroke: #334155; stroke-width: 2; rx: 14; ry: 14; }
+      .line { stroke: #0284c7; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0284c7"/>
+    </marker>
+  </defs>
+
+  <text x="36" y="48" class="title">Data and State Model</text>
+
+  <rect x="80" y="120" width="330" height="220" class="box"/>
+  <text x="100" y="156" class="h">User Profile (Firestore: users)</text>
+  <text x="100" y="184" class="t">id, name, username, email, location</text>
+  <text x="100" y="207" class="t">Auth-linked identity</text>
+  <text x="100" y="230" class="t">Session mirrored in localStorage</text>
+
+  <rect x="500" y="120" width="330" height="260" class="box"/>
+  <text x="520" y="156" class="h">Document Chunk (Firestore: documents)</text>
+  <text x="520" y="184" class="t">id, source, content, userId</text>
+  <text x="520" y="207" class="t">Optional: similarityScore, isRelevant</text>
+  <text x="520" y="230" class="t">Stored per user, merged with built-in KB</text>
+  <text x="520" y="253" class="t">Used as retrieval context</text>
+
+  <rect x="920" y="120" width="300" height="280" class="box"/>
+  <text x="940" y="156" class="h">PipelineState (UI Runtime)</text>
+  <text x="940" y="184" class="t">status, query, retrievedChunks</text>
+  <text x="940" y="207" class="t">filteredChunks, generatedAnswer</text>
+  <text x="940" y="230" class="t">factCheck, verificationStatus</text>
+  <text x="940" y="253" class="t">verificationMessage, logs, error</text>
+
+  <rect x="320" y="450" width="660" height="180" class="box"/>
+  <text x="340" y="486" class="h">PipelineConfig (User Controls)</text>
+  <text x="340" y="514" class="t">minConsistencyScore + per-agent settings:</text>
+  <text x="340" y="537" class="t">temperature, maxOutputTokens, systemInstruction</text>
+  <text x="340" y="560" class="t">Persisted in localStorage (rag_pipeline_config)</text>
+
+  <line x1="410" y1="230" x2="500" y2="230" class="line"/>
+  <line x1="830" y1="250" x2="920" y2="250" class="line"/>
+  <line x1="650" y1="380" x2="650" y2="450" class="line"/>
+  <line x1="1070" y1="400" x2="980" y2="510" class="line"/>
+
+  <text x="36" y="676" class="t">This model supports deterministic fallbacks and transparent verification states in the UI.</text>
+</svg>

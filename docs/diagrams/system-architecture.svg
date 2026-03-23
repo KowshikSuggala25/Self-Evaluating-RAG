@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+  <defs>
+    <style>
+      .title { font: 700 28px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .h { font: 700 18px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .t { font: 500 14px 'Segoe UI', Arial, sans-serif; fill: #1e293b; }
+      .box { fill: #f8fafc; stroke: #334155; stroke-width: 2; rx: 14; ry: 14; }
+      .group { fill: #e2e8f0; stroke: #94a3b8; stroke-width: 2; rx: 20; ry: 20; }
+      .line { stroke: #0ea5e9; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#0ea5e9"/>
+    </marker>
+  </defs>
+
+  <text x="36" y="48" class="title">Self-Evaluating RAG - System Architecture</text>
+
+  <rect x="30" y="80" width="1340" height="710" class="group"/>
+
+  <rect x="70" y="130" width="280" height="180" class="box"/>
+  <text x="90" y="165" class="h">Frontend (React + Vite)</text>
+  <text x="90" y="195" class="t">- Search input + settings</text>
+  <text x="90" y="218" class="t">- Pipeline visualizer</text>
+  <text x="90" y="241" class="t">- Result + verification cards</text>
+  <text x="90" y="264" class="t">- Knowledge base manager</text>
+
+  <rect x="400" y="130" width="320" height="180" class="box"/>
+  <text x="420" y="165" class="h">RAG Orchestrator</text>
+  <text x="420" y="195" class="t">services/ragEngine.ts</text>
+  <text x="420" y="218" class="t">- Retrieval + filtering</text>
+  <text x="420" y="241" class="t">- Generation + verification</text>
+  <text x="420" y="264" class="t">- Fallback + heuristic modes</text>
+
+  <rect x="770" y="130" width="280" height="180" class="box"/>
+  <text x="790" y="165" class="h">LLM Gateway</text>
+  <text x="790" y="195" class="t">services/gemini.ts</text>
+  <text x="790" y="218" class="t">- Relevance Agent</text>
+  <text x="790" y="241" class="t">- Generator Agent</text>
+  <text x="790" y="264" class="t">- Fact-Check Agent</text>
+
+  <rect x="1090" y="130" width="240" height="180" class="box"/>
+  <text x="1110" y="165" class="h">Gemini API</text>
+  <text x="1110" y="195" class="t">gemini-2.5-flash</text>
+  <text x="1110" y="218" class="t">Quota-aware calls</text>
+  <text x="1110" y="241" class="t">429 graceful fallback</text>
+
+  <rect x="70" y="380" width="320" height="180" class="box"/>
+  <text x="90" y="415" class="h">Document Ingestion</text>
+  <text x="90" y="445" class="t">components/DocumentUploader.tsx</text>
+  <text x="90" y="468" class="t">- PDF (pdf.js)</text>
+  <text x="90" y="491" class="t">- DOCX (mammoth)</text>
+  <text x="90" y="514" class="t">- Image OCR (Gemini)</text>
+
+  <rect x="450" y="380" width="280" height="180" class="box"/>
+  <text x="470" y="415" class="h">Auth Layer</text>
+  <text x="470" y="445" class="t">services/auth.ts</text>
+  <text x="470" y="468" class="t">- Email/password login</text>
+  <text x="470" y="491" class="t">- Social login providers</text>
+  <text x="470" y="514" class="t">- Session persistence</text>
+
+  <rect x="780" y="380" width="280" height="180" class="box"/>
+  <text x="800" y="415" class="h">Data Access Layer</text>
+  <text x="800" y="445" class="t">services/db.ts</text>
+  <text x="800" y="468" class="t">- User profiles</text>
+  <text x="800" y="491" class="t">- Chunk CRUD</text>
+  <text x="800" y="514" class="t">- User isolation rules</text>
+
+  <rect x="1110" y="380" width="220" height="180" class="box"/>
+  <text x="1130" y="415" class="h">Firebase</text>
+  <text x="1130" y="445" class="t">Auth + Firestore</text>
+  <text x="1130" y="468" class="t">Long polling fallback</text>
+  <text x="1130" y="491" class="t">Cloud persistence</text>
+
+  <line x1="350" y1="220" x2="400" y2="220" class="line"/>
+  <line x1="720" y1="220" x2="770" y2="220" class="line"/>
+  <line x1="1050" y1="220" x2="1090" y2="220" class="line"/>
+
+  <line x1="230" y1="310" x2="230" y2="380" class="line"/>
+  <line x1="560" y1="310" x2="560" y2="380" class="line"/>
+  <line x1="910" y1="310" x2="910" y2="380" class="line"/>
+  <line x1="1060" y1="470" x2="1110" y2="470" class="line"/>
+
+  <text x="36" y="805" class="t">Note: When model APIs are unavailable (quota/network), the pipeline switches to local extraction + heuristic verification.</text>
+</svg>
