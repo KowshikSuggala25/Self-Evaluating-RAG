@@ -1,0 +1,5 @@
+{
+  "name": "Self-Correcting RAG Architect",
+  "description": "A visual demonstration of a robust, multi-agent Retrieval-Augmented Generation pipeline featuring relevance filtering, hallucination detection, and self-correction logic using Gemini 2.5 Flash.",
+  "requestFramePermissions": []
+}
