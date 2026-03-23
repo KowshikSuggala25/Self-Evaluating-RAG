@@ -24,6 +24,11 @@ migrated_prompt_history/
 coverage/
 *.tsbuildinfo
 
+# Firebase local artifacts
+.firebase/
+firebase-debug.log
+functions/node_modules/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

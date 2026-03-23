@@ -1,16 +1,84 @@
-import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { GEMINI_MODEL_FAST } from "../constants";
 import { AgentConfig } from "../types";
 
-const geminiApiKey = process.env.API_KEY || process.env.GEMINI_API_KEY;
+const GEMINI_PROXY_ENDPOINT = "/api/gemini";
+const browserGeminiKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
+const hasBrowserGeminiKey = typeof browserGeminiKey === "string" && browserGeminiKey.trim().length > 10;
 
-const hasLikelyGeminiKey =
-  typeof geminiApiKey === 'string' &&
-  geminiApiKey.trim().length > 10 &&
-  !geminiApiKey.startsWith('gsk_');
+type GeminiResponse = {
+  candidates?: Array<{
+    finishReason?: string;
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+  error?: unknown;
+};
 
-// Initialize the client only when we have a plausible Gemini key.
-const ai = hasLikelyGeminiKey ? new GoogleGenAI({ apiKey: geminiApiKey }) : null;
+const SCHEMA_TYPE = {
+  OBJECT: "OBJECT",
+  BOOLEAN: "BOOLEAN",
+  STRING: "STRING",
+  NUMBER: "NUMBER",
+} as const;
+
+const extractTextFromGeminiResponse = (result: GeminiResponse): string => {
+  const parts = result?.candidates?.[0]?.content?.parts || [];
+  return parts.map(part => part.text || "").join("").trim();
+};
+
+const callGeminiApi = async (payload: {
+  model: string;
+  contents: unknown;
+  config?: Record<string, unknown>;
+}): Promise<GeminiResponse> => {
+  if (hasBrowserGeminiKey) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(payload.model)}:generateContent?key=${encodeURIComponent(browserGeminiKey)}`;
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: payload.contents,
+        config: payload.config,
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error: any = new Error(
+        typeof data?.error === "string"
+          ? data.error
+          : data?.error?.message || `Gemini request failed with status ${response.status}`
+      );
+      error.status = response.status;
+      error.response = { status: response.status, data };
+      throw error;
+    }
+
+    return data as GeminiResponse;
+  }
+
+  // Optional backend proxy fallback for Blaze setups.
+  const response = await fetch(GEMINI_PROXY_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error: any = new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : data?.error?.message || `Gemini proxy request failed with status ${response.status}`
+    );
+    error.status = response.status;
+    error.response = { status: response.status, data };
+    throw error;
+  }
+
+  return data as GeminiResponse;
+};
 
 /**
  * HELPER: Robust API Call Wrapper
@@ -26,14 +94,6 @@ async function safeGeminiCall(
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      if (!ai) {
-        return {
-          ...fallbackValue,
-          error: "Gemini API key missing or invalid. Set GEMINI_API_KEY in .env with a valid Google AI Studio key.",
-          isConfigError: true
-        };
-      }
-
       const result = await callFn();
       
       // Check for safety blocks or empty candidates
@@ -66,6 +126,9 @@ async function safeGeminiCall(
       const apiKeyInvalid =
         typeof message === 'string' &&
         (message.includes('API key not valid') || message.includes('API_KEY_INVALID'));
+      const missingServerKey =
+        typeof message === 'string' &&
+        (message.includes('GEMINI_API_KEY is not configured') || message.includes('proxy request failed'));
       const isRateLimited =
         status === 429 ||
         (typeof rawError === 'string' &&
@@ -81,7 +144,15 @@ async function safeGeminiCall(
       if (apiKeyInvalid) {
         return {
           ...fallbackValue,
-          error: "Gemini API key is invalid. Update GEMINI_API_KEY in .env using a valid key from Google AI Studio.",
+          error: "Gemini API key is invalid on the server. Update Cloud Functions secret GEMINI_API_KEY.",
+          isConfigError: true
+        };
+      }
+
+      if (missingServerKey) {
+        return {
+          ...fallbackValue,
+          error: "Gemini key missing. For free plan, set VITE_GEMINI_API_KEY in .env and restart dev server.",
           isConfigError: true
         };
       }
@@ -128,7 +199,7 @@ export const extractTextFromImage = async (base64Data: string, mimeType: string)
   const prompt = "Please transcribe all readable text from this image. Output ONLY the text content.";
 
   const result = await safeGeminiCall(
-    () => ai!.models.generateContent({
+    () => callGeminiApi({
       model: GEMINI_MODEL_FAST,
       contents: {
         parts: [{ inlineData: { mimeType, data: cleanBase64 } }, { text: prompt }]
@@ -139,18 +210,18 @@ export const extractTextFromImage = async (base64Data: string, mimeType: string)
     { text: "" }
   );
 
-  return result.text || "";
+  return extractTextFromGeminiResponse(result) || result.text || "";
 };
 
 /**
  * 1. RELEVANCE AGENT
  */
 export const checkRelevance = async (chunk: string, query: string, config: AgentConfig): Promise<{ isRelevant: boolean; reasoning: string }> => {
-  const responseSchema: Schema = {
-    type: Type.OBJECT,
+  const responseSchema = {
+    type: SCHEMA_TYPE.OBJECT,
     properties: {
-      isRelevant: { type: Type.BOOLEAN },
-      reasoning: { type: Type.STRING }
+      isRelevant: { type: SCHEMA_TYPE.BOOLEAN },
+      reasoning: { type: SCHEMA_TYPE.STRING }
     },
     required: ["isRelevant", "reasoning"]
   };
@@ -159,7 +230,7 @@ export const checkRelevance = async (chunk: string, query: string, config: Agent
   const instruction = config.systemInstruction || defaultInstruction;
 
   const result = await safeGeminiCall(
-    () => ai!.models.generateContent({
+    () => callGeminiApi({
       model: GEMINI_MODEL_FAST,
       contents: `Query: "${query}"\n\nChunk: "${chunk}"\n\nReturn JSON.`,
       config: {
@@ -177,7 +248,8 @@ export const checkRelevance = async (chunk: string, query: string, config: Agent
   if (result.error) return result;
   
   try {
-    return JSON.parse(result.text);
+    const text = result.text || extractTextFromGeminiResponse(result);
+    return JSON.parse(text);
   } catch (e) {
     return { isRelevant: true, reasoning: "JSON Parsing Error in Relevance Agent. Defaulting to true." };
   }
@@ -192,7 +264,7 @@ export const generateAnswer = async (context: string[], query: string, config: A
   const instruction = config.systemInstruction || defaultInstruction;
 
   const result = await safeGeminiCall(
-    () => ai!.models.generateContent({
+    () => callGeminiApi({
       model: GEMINI_MODEL_FAST,
       contents: `CONTEXT:\n${joinedContext}\n\nUSER QUESTION: "${query}"`,
       config: { 
@@ -205,7 +277,7 @@ export const generateAnswer = async (context: string[], query: string, config: A
     { text: "System Error: The Generator Agent encountered a problem and could not synthesize an answer." }
   );
 
-  return result.text || result.error || "Unexpected empty response from Generator.";
+  return extractTextFromGeminiResponse(result) || result.text || result.error || "Unexpected empty response from Generator.";
 };
 
 /**
@@ -213,12 +285,12 @@ export const generateAnswer = async (context: string[], query: string, config: A
  */
 export const verifyFact = async (context: string[], query: string, answer: string, config: AgentConfig): Promise<{ score: number; reasoning: string; hallucinationDetected: boolean }> => {
   const joinedContext = context.map((c, i) => `[Chunk ${i+1}]: ${c}`).join("\n\n");
-  const responseSchema: Schema = {
-    type: Type.OBJECT,
+  const responseSchema = {
+    type: SCHEMA_TYPE.OBJECT,
     properties: {
-      score: { type: Type.NUMBER },
-      reasoning: { type: Type.STRING },
-      hallucinationDetected: { type: Type.BOOLEAN }
+      score: { type: SCHEMA_TYPE.NUMBER },
+      reasoning: { type: SCHEMA_TYPE.STRING },
+      hallucinationDetected: { type: SCHEMA_TYPE.BOOLEAN }
     },
     required: ["score", "reasoning", "hallucinationDetected"]
   };
@@ -227,7 +299,7 @@ export const verifyFact = async (context: string[], query: string, answer: strin
   const instruction = config.systemInstruction || defaultInstruction;
 
   const result = await safeGeminiCall(
-    () => ai!.models.generateContent({
+    () => callGeminiApi({
       model: GEMINI_MODEL_FAST,
       contents: `CONTEXT:\n${joinedContext}\n\nGENERATED ANSWER: "${answer}"`,
       config: {
@@ -249,7 +321,8 @@ export const verifyFact = async (context: string[], query: string, answer: strin
   if (result.error) return result;
 
   try {
-    return JSON.parse(result.text);
+    const text = result.text || extractTextFromGeminiResponse(result);
+    return JSON.parse(text);
   } catch (e) {
     return { 
       score: 0, 

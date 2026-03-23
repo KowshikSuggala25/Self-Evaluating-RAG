@@ -160,12 +160,48 @@ Open:
 
 - `http://localhost:3000`
 
+## Firebase Hosting Deployment (Free Plan)
+
+This project supports Firebase Spark (free) by calling Gemini directly from the browser using `VITE_GEMINI_API_KEY`.
+
+### 1) Install Firebase CLI
+
+```bash
+npm install -g firebase-tools
+firebase login
+```
+
+### 2) Configure environment
+
+Set this in your `.env`:
+
+```env
+VITE_GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+```
+
+### 3) Deploy
+
+```bash
+npm run deploy
+```
+
+### 5) Optional targeted deploys
+
+```bash
+npm run deploy:hosting
+```
+
+Note: `deploy:functions` requires Blaze plan and is optional for this setup.
+
 ## Scripts
 
 - `npm run dev` - Start development server
 - `npm run build` - Production build
 - `npm run preview` - Preview production build locally
 - `npm run lint` - TypeScript checks (`tsc --noEmit`)
+- `npm run deploy` - Build and deploy hosting + functions
+- `npm run deploy:hosting` - Build and deploy only hosting
+- `npm run deploy:functions` - Deploy only cloud functions
 
 ## Known Operational Notes
 

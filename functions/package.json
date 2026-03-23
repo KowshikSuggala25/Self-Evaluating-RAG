@@ -1,0 +1,16 @@
+{
+  "name": "self-evaluating-rag-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions",
+    "lint": "echo 'No function lint configured'"
+  },
+  "dependencies": {
+    "firebase-functions": "^6.4.0"
+  }
+}
