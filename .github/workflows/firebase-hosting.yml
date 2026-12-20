@@ -29,20 +29,11 @@ jobs:
       - run: npm ci
       - run: npm run lint && npm run lint --prefix functions && npm test
       - run: node scripts/build-spark.mjs
-      - name: Check deployment configuration
-        env:
-          PROVIDER: ${{ vars.FIREBASE_IDENTITY_PROVIDER }}
-          ACCOUNT: ${{ vars.FIREBASE_DEPLOY_ACCOUNT }}
-        run: |
-          if [ -z "$PROVIDER" ] || [ -z "$ACCOUNT" ]; then
-            echo "::error::Configure the Firebase deployment identity before releasing."
-            exit 1
-          fi
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           project_id: rag-systems-fe509
-          workload_identity_provider: ${{ vars.FIREBASE_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.FIREBASE_DEPLOY_ACCOUNT }}
+          workload_identity_provider: projects/753271356528/locations/global/workloadIdentityPools/rag-hosting-1189230721/providers/github-main
+          service_account: rag-hosting-1189230721@rag-systems-fe509.iam.gserviceaccount.com
       - name: Publish only the existing Spark website
         run: npx --yes firebase-tools@14.27.0 deploy --project rag-systems-fe509 --config firebase.spark.json --only hosting --non-interactive
       - name: Verify the live entry page

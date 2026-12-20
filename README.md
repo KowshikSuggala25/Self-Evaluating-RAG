@@ -174,4 +174,8 @@ Earlier versions included password data in profile writes. Review existing recor
 
 ## Automatic Hosting releases
 
-The workflow in `.github/workflows/firebase-hosting.yml` targets only the main branch of this repository. It builds the Spark site using the existing public Firebase web configuration. The release requires Google Cloud Workload Identity Federation restricted to this repository and branch, with a dedicated Firebase Hosting deployment account. Set the repository variables `FIREBASE_IDENTITY_PROVIDER` (full provider resource name) and `FIREBASE_DEPLOY_ACCOUNT` (service account email). The workflow stops before publishing if either is absent. No service account key belongs in the repository. Run it manually from Actions after setup or push to main.
+The workflow in `.github/workflows/firebase-hosting.yml` tests the main branch and builds the Spark site using its public web configuration. It uses short-lived Google credentials. No private key or GitHub secret is needed.
+
+Once per project, review and run `bash scripts/setup-hosting.sh` in Google Cloud Shell as a project administrator. It enables the required APIs, creates a dedicated identity pool and service account, and grants Firebase Hosting Admin on this project. Only the specified repository ID, owner ID, workflow and main branch may use the provider on push or manual dispatch. The Hosting role applies to all Hosting sites within the project. The release command explicitly targets only rag-systems-fe509. The setup does not change billing or Firestore permissions.
+
+After setup, run **Test and release Firebase Hosting** on main from GitHub Actions. Future pushes to main trigger it automatically.
