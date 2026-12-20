@@ -9,7 +9,7 @@ const LogPanel: React.FC<Props> = ({ logs }) => {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    const list = endRef.current?.parentElement; if (list) list.scrollTop = list.scrollHeight;
   }, [logs]);
 
   return (

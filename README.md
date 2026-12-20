@@ -71,7 +71,7 @@ This project demonstrates a resilient RAG pipeline that remains useful even unde
 ## Tech Stack
 
 - Frontend: React 19, TypeScript, Vite
-- AI: Gemini API via `@google/genai`
+- AI: Gemini REST API through an authenticated Firebase function
 - Data/Auth: Firebase Auth + Firestore
 - File Processing:
    - `pdfjs-dist` for PDF extraction
@@ -122,7 +122,7 @@ docs/diagrams/
 
 5. Verification
     - Primary: Gemini fact-check agent returns score + reasoning.
-    - Fallback: heuristic verification computes support ratio from context.
+    - Fallback: the app shows a clearly labelled source excerpt only when query terms are supported. No model verification score is assigned.
 
 6. Decision
     - Approved if score meets threshold and no hallucination flags.
@@ -130,87 +130,48 @@ docs/diagrams/
 
 ## Environment Variables
 
-Create `.env` in the project root:
-
-```env
-GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-
-FIREBASE_API_KEY=YOUR_FIREBASE_API_KEY
-FIREBASE_AUTH_DOMAIN=YOUR_FIREBASE_AUTH_DOMAIN
-FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
-FIREBASE_STORAGE_BUCKET=YOUR_FIREBASE_STORAGE_BUCKET
-FIREBASE_MESSAGING_SENDER_ID=YOUR_FIREBASE_MESSAGING_SENDER_ID
-FIREBASE_APP_ID=YOUR_FIREBASE_APP_ID
-```
+Copy `.env.example` to `.env.local` and fill the six public Firebase web configuration fields for cloud mode. Without these fields the app runs in guest mode. Keep the Gemini secret exclusively in the Cloud Functions secret named `GEMINI_API_KEY`. Remove any previous browser key and rotate it if it was bundled into a public build.
 
 ## Local Setup
 
-Prerequisites:
+Use Node 22, npm and a current Firebase CLI. Use Firebase CLI 14 with Java 21 for the emulator checks. Newer CLI versions may require Java 25.
 
-- Node.js 18+
-
-Run:
-
-```bash
-npm install
+```sh
+npm ci
+npm ci --prefix functions
 npm run dev
 ```
 
-Open:
-
-- `http://localhost:3000`
-
-## Firebase Hosting Deployment (Free Plan)
-
-This project supports Firebase Spark (free) by calling Gemini directly from the browser using `VITE_GEMINI_API_KEY`.
-
-### 1) Install Firebase CLI
-
-```bash
-npm install -g firebase-tools
-firebase login
-```
-
-### 2) Configure environment
-
-Set this in your `.env`:
-
-```env
-VITE_GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-```
-
-### 3) Deploy
-
-```bash
-npm run deploy
-```
-
-### 5) Optional targeted deploys
-
-```bash
-npm run deploy:hosting
-```
-
-Note: `deploy:functions` requires Blaze plan and is optional for this setup.
+Open http://localhost:3000. Vite alone serves local excerpts. Authenticated Gemini and OCR require a working same-origin /api/gemini route. Use the Hosting build with the configured function for those features.
 
 ## Scripts
 
-- `npm run dev` - Start development server
-- `npm run build` - Production build
-- `npm run preview` - Preview production build locally
-- `npm run lint` - TypeScript checks (`tsc --noEmit`)
-- `npm run deploy` - Build and deploy hosting + functions
-- `npm run deploy:hosting` - Build and deploy only hosting
-- `npm run deploy:functions` - Deploy only cloud functions
+- `npm run lint` type-checks the app. `npm run lint --prefix functions` checks backend syntax.
+- `npm test` checks retrieval, citation validation, abstention and model failures with synthetic responses.
+- `npm run test:firebase` runs Auth, proxy and Firestore integration checks against disposable demo-rag emulators. Expected permission denials are part of the isolation tests. The Gemini upstream is mocked.
+- `npm run build` creates the web build. `npm run preview` serves that build locally.
 
 ## Known Operational Notes
 
-- Free-tier Gemini may return 429 (quota exceeded).
-   - The app now auto-switches to local fallback mode and shows a clear notice.
-- For best model quality, ensure a valid Gemini key and active quota.
-- Firebase config must be complete for auth/data features.
+### Access and persistence
+
+Password users sign in with email. Usernames are display fields. Public profile searches are disabled. Enable the desired social providers in Firebase Authentication. The cloud listener is scoped to the signed-in UID. Settings are stored per account and browser. Hiding personal entries excludes them from retrieval until re-enabled or the page is reloaded. Deleting an individual entry requires confirmation. Large uploads commit in groups of up to 400. If a later group fails, reload and retry after sync. Exact source and text matches are skipped.
+
+### Spark hosting
+
+Run `npm run deploy:spark` for the existing free site after project verification. It deploys only the web frontend to rag-systems-fe509. It uses local excerpts, keeps authentication and document sync, and omits the Gemini function rewrite. Image OCR requires the server-backed build. Rules are managed separately.
+
+### Production rollout
+
+Review the target project, existing rules and other collections before publishing. The included rules deny unmatched collections. Confirm that the project supports Cloud Functions and that the server secret is set. Deploy the reviewed rules, authenticated function and configured web build together. The full `npm run deploy` command changes the target Firebase project. The hosting-only command does not update the function or rules.
+
+Earlier versions included password data in profile writes. Review existing records with authorized administrative tooling without printing sensitive values. Remove any legacy password fields after approval and review prior access. Arrange credential resets for affected accounts. A successful profile refresh removes a legacy password field for the current user. This does not cover inactive accounts.
 
 ## Contact
 
 - Email: saikowshiksuggala9390@gmail.com
 - Portfolio: https://kowshiksuggala.vercel.app
+
+## Automatic Hosting releases
+
+The workflow in `.github/workflows/firebase-hosting.yml` targets only the main branch of this repository. It builds the Spark site using the existing public Firebase web configuration. The release requires Google Cloud Workload Identity Federation restricted to this repository and branch, with a dedicated Firebase Hosting deployment account. Set the repository variables `FIREBASE_IDENTITY_PROVIDER` (full provider resource name) and `FIREBASE_DEPLOY_ACCOUNT` (service account email). The workflow stops before publishing if either is absent. No service account key belongs in the repository. Run it manually from Actions after setup or push to main.

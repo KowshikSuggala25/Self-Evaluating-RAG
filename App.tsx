@@ -1,4 +1,10 @@
-import React, { useState, useCallback, useEffect, useMemo } from "react";
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import {
   PipelineState,
   PipelineStatus,
@@ -9,13 +15,9 @@ import {
 } from "./types";
 import { INITIAL_SUGGESTIONS, KNOWLEDGE_BASE } from "./constants";
 import { runRAGPipeline } from "./services/ragEngine";
-import { logout, getStoredSession } from "./services/auth";
-import {
-  saveUserDocs,
-  getUserDocs,
-  removeUserDoc,
-  updateUserDoc,
-} from "./services/db";
+import { logout, observeSession } from "./services/auth";
+import { saveUserDocs, watchDocs, changeDoc } from "./services/db";
+import { auth, configured } from "./services/firebase";
 import PipelineVisualizer from "./components/PipelineVisualizer";
 import KnowledgeBaseViewer from "./components/KnowledgeBaseViewer";
 import LogPanel from "./components/LogPanel";
@@ -27,14 +29,14 @@ import AuthModal from "./components/AuthModal";
 const CONFIG_STORAGE_KEY = "rag_pipeline_config";
 
 const DEFAULT_CONFIG: PipelineConfig = {
-  minConsistencyScore: 0.5,
+  minConsistencyScore: 0.8,
   relevanceAgent: {
     temperature: 0.1,
     maxOutputTokens: 256,
     systemInstruction: "",
   },
   generatorAgent: {
-    temperature: 0.3,
+    temperature: 0.1,
     maxOutputTokens: 512,
     systemInstruction: "",
   },
@@ -45,42 +47,88 @@ const DEFAULT_CONFIG: PipelineConfig = {
   },
 };
 
-const loadStoredConfig = (): PipelineConfig => {
+function loadStoredConfig(key: string): PipelineConfig {
   try {
-    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
-    if (!raw) return DEFAULT_CONFIG;
-
-    const parsed = JSON.parse(raw) as Partial<PipelineConfig>;
+    const parsed = JSON.parse(localStorage.getItem(key) || "{}");
+    const number = (n: unknown, min: number, max: number, fallback: number) =>
+      typeof n === "number" && Number.isFinite(n) && n >= min && n <= max
+        ? n
+        : fallback;
+    function agent(
+      name: "generatorAgent" | "factCheckAgent" | "relevanceAgent",
+    ) {
+      const x = parsed[name] || {},
+        base = DEFAULT_CONFIG[name];
+      return {
+        temperature: number(x.temperature, 0, 1, base.temperature),
+        maxOutputTokens: Math.round(
+          number(x.maxOutputTokens, 1, 2048, base.maxOutputTokens!),
+        ),
+        systemInstruction:
+          typeof x.systemInstruction === "string"
+            ? x.systemInstruction.slice(0, 4000)
+            : "",
+      };
+    }
     return {
-      ...DEFAULT_CONFIG,
-      ...parsed,
-      relevanceAgent: {
-        ...DEFAULT_CONFIG.relevanceAgent,
-        ...(parsed.relevanceAgent || {}),
-      },
-      generatorAgent: {
-        ...DEFAULT_CONFIG.generatorAgent,
-        ...(parsed.generatorAgent || {}),
-      },
-      factCheckAgent: {
-        ...DEFAULT_CONFIG.factCheckAgent,
-        ...(parsed.factCheckAgent || {}),
-      },
+      minConsistencyScore: number(
+        parsed.minConsistencyScore,
+        0.1,
+        1,
+        DEFAULT_CONFIG.minConsistencyScore,
+      ),
+      generatorAgent: agent("generatorAgent"),
+      factCheckAgent: agent("factCheckAgent"),
+      relevanceAgent: agent("relevanceAgent"),
     };
   } catch {
     return DEFAULT_CONFIG;
   }
-};
+}
 
 const App: React.FC = () => {
-  const [currentUser, setCurrentUser] = useState<User | null>(
-    getStoredSession(),
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [login, setLogin] = useState(false);
+  useEffect(() => observeSession(setUser), []);
+  if (user === undefined)
+    return (
+      <p role="status" className="p-8">
+        Restoring session…
+      </p>
+    );
+  return (
+    <>
+      {login && <AuthModal isOpen onClose={() => setLogin(false)} />}
+      <Workspace
+        key={user ? "user:" + user.id : "guest"}
+        currentUser={user}
+        openLogin={() => setLogin(true)}
+      />
+    </>
   );
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+};
+
+function Workspace({
+  currentUser,
+  openLogin,
+}: {
+  currentUser: User | null;
+  openLogin: () => void;
+}) {
+  const configKey =
+    CONFIG_STORAGE_KEY + (currentUser ? ":user:" + currentUser.id : ":guest");
+  const [error, setError] = useState("");
+  const [sync, setSync] = useState(currentUser ? "Loading" : "Guest");
+  const [retry, setRetry] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  const version = useRef(0);
+  const busy = useRef(false);
   const [userDocuments, setUserDocuments] = useState<DocumentChunk[]>([]);
   const [isKBModalOpen, setIsKBModalOpen] = useState(false);
 
-  const [config, setConfig] = useState<PipelineConfig>(loadStoredConfig);
+  const [config, setConfig] = useState<PipelineConfig>(() =>
+    loadStoredConfig(configKey),
+  );
 
   const [showSettings, setShowSettings] = useState(false);
   const [pipelineState, setPipelineState] = useState<PipelineState>({
@@ -95,25 +143,68 @@ const App: React.FC = () => {
 
   const [input, setInput] = useState("");
 
-  const allDocuments = useMemo(() => {
-    return [...KNOWLEDGE_BASE.documents, ...userDocuments];
-  }, [userDocuments]);
-
+  const allDocuments = useMemo(
+    () =>
+      hidden
+        ? KNOWLEDGE_BASE.documents
+        : [...userDocuments, ...KNOWLEDGE_BASE.documents],
+    [userDocuments, hidden],
+  );
+  const invalidate = useCallback(() => {
+    version.current++;
+    setPipelineState({
+      status: PipelineStatus.IDLE,
+      query: "",
+      retrievedChunks: [],
+      filteredChunks: [],
+      generatedAnswer: "",
+      factCheck: null,
+      logs: [],
+    });
+  }, []);
   useEffect(() => {
-    const loadDocs = async () => {
-      if (currentUser) {
-        const docs = await getUserDocs(currentUser.id);
-        setUserDocuments(docs);
-      } else {
-        setUserDocuments([]);
-      }
+    let alive = true;
+    const stop =
+      currentUser &&
+      watchDocs(
+        currentUser.id,
+        (docs, cached) => {
+          if (!alive) return;
+          setUserDocuments((old) =>
+            old.length === docs.length &&
+            old.every(
+              (d, i) =>
+                d.id === docs[i].id &&
+                d.source === docs[i].source &&
+                d.content === docs[i].content,
+            )
+              ? old
+              : docs,
+          );
+          setSync(cached ? "Cached" : "Synced");
+        },
+        () => {
+          if (!alive) return;
+          setUserDocuments([]);
+          setSync("Sync failed");
+        },
+      );
+    return () => {
+      alive = false;
+      version.current++;
+      stop?.();
     };
-    loadDocs();
-  }, [currentUser]);
-
+  }, [currentUser?.id, retry]);
   useEffect(() => {
-    localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
-  }, [config]);
+    invalidate();
+  }, [allDocuments, invalidate]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(configKey, JSON.stringify(config));
+    } catch {
+      setError("Settings cannot be saved on this device.");
+    }
+  }, [config, configKey]);
 
   const updateState = useCallback((partial: Partial<PipelineState>) => {
     setPipelineState((prev) => ({ ...prev, ...partial }));
@@ -129,77 +220,53 @@ const App: React.FC = () => {
     [],
   );
 
-  const handleAuthSuccess = (user: User) => {
-    setCurrentUser(user);
-    addLog(
-      `Identity verified for researcher: ${user.name}. Cloud workspace synced.`,
-      "AUTH",
-    );
-  };
-
   const handleLogout = async () => {
-    await logout();
-    setCurrentUser(null);
-    addLog("Session terminated. Switched to guest mode.", "AUTH");
-  };
-
-  const handleUpload = async (newChunks: DocumentChunk[]) => {
-    if (!currentUser) {
-      setIsAuthModalOpen(true);
-      return;
+    try {
+      await logout();
+    } catch {
+      setError("Sign out failed. Please retry.");
     }
-    await saveUserDocs(currentUser.id, newChunks);
-    setUserDocuments((prev) => [...newChunks, ...prev]);
-    addLog(
-      `Synchronized ${newChunks.length} documents to Firebase cloud vault.`,
-      "SYSTEM",
-    );
   };
-
+  async function write(action: (uid: string) => Promise<void>) {
+    if (!currentUser) throw new Error("Please sign in.");
+    if (busy.current)
+      throw new Error("A save is already pending. Please wait.");
+    if (sync !== "Synced" || !navigator.onLine)
+      throw new Error("Wait for cloud sync before changing documents.");
+    busy.current = true;
+    try {
+      await action(currentUser.id);
+    } finally {
+      busy.current = false;
+    }
+  }
+  const handleUpload = async (chunks: DocumentChunk[]) => {
+    const keys = new Set(
+      userDocuments.map((d) => JSON.stringify([d.source, d.content])),
+    );
+    const unique = chunks.filter((d) => {
+      const key = JSON.stringify([d.source, d.content]);
+      if (keys.has(key)) return false;
+      keys.add(key);
+      return true;
+    });
+    if (!unique.length) throw new Error("These entries already exist.");
+    await write((uid) => saveUserDocs(uid, unique));
+    setHidden(false);
+  };
   const handleRemoveDoc = async (id: string) => {
-    if (!currentUser) return;
-    try {
-      await removeUserDoc(id, currentUser.id);
-      setUserDocuments((prev) => prev.filter((doc) => doc.id !== id));
-      addLog(
-        `Document ${id.substring(0, 8)} removed from cloud storage.`,
-        "SYSTEM",
-      );
-    } catch (err: any) {
-      addLog(`Failed to remove document: ${err.message}`, "ERROR");
-    }
+    const doc = userDocuments.find((d) => d.id === id);
+    if (!doc) throw new Error("Entry no longer exists.");
+    if (
+      !window.confirm("Permanently delete this entry from " + doc.source + "?")
+    )
+      return false;
+    await write((uid) => changeDoc(uid, id, doc.content, null));
+    return true;
   };
-
-  const handleUpdateDoc = async (id: string, content: string) => {
-    if (!currentUser) return;
-    try {
-      await updateUserDoc(id, content, currentUser.id);
-      setUserDocuments((prev) =>
-        prev.map((doc) => (doc.id === id ? { ...doc, content } : doc)),
-      );
-      addLog(
-        `Document ${id.substring(0, 8)} updated in cloud storage.`,
-        "SYSTEM",
-      );
-    } catch (err: any) {
-      addLog(`Failed to update document: ${err.message}`, "ERROR");
-    }
-  };
-
-  const handleAddManual = async (doc: DocumentChunk) => {
-    if (!currentUser) return;
-    await saveUserDocs(currentUser.id, [doc]);
-    setUserDocuments((prev) => [doc, ...prev]);
-  };
-
-  const handleClearDocs = () => {
-    // In a real app, you'd batch delete from Firestore
-    setUserDocuments([]);
-    addLog(
-      "Database view cleared (Cloud data persists unless deleted manually).",
-      "SYSTEM",
-    );
-  };
+  const handleUpdateDoc = (id: string, content: string, original: string) =>
+    write((uid) => changeDoc(uid, id, original, content));
+  const handleAddManual = (doc: DocumentChunk) => handleUpload([doc]);
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -216,13 +283,27 @@ const App: React.FC = () => {
       logs: [],
     }));
 
-    await runRAGPipeline(input, allDocuments, config, updateState, addLog);
+    const run = ++version.current;
+    await runRAGPipeline(
+      input.trim(),
+      allDocuments,
+      config,
+      (partial) => {
+        if (version.current === run) updateState(partial);
+      },
+      (...args) => {
+        if (version.current === run) addLog(...args);
+      },
+      () =>
+        version.current === run && auth?.currentUser?.uid === currentUser?.id,
+    );
   };
 
   const isProcessing =
-    pipelineState.status !== PipelineStatus.IDLE &&
-    pipelineState.status !== PipelineStatus.COMPLETE &&
-    pipelineState.status !== PipelineStatus.ERROR;
+    sync === "Loading" ||
+    (pipelineState.status !== PipelineStatus.IDLE &&
+      pipelineState.status !== PipelineStatus.COMPLETE &&
+      pipelineState.status !== PipelineStatus.ERROR);
 
   const updateAgentConfig = (
     agentKey: keyof Omit<PipelineConfig, "minConsistencyScore">,
@@ -243,7 +324,7 @@ const App: React.FC = () => {
       <KnowledgeBaseModal
         isOpen={isKBModalOpen}
         onClose={() => setIsKBModalOpen(false)}
-        documents={currentUser ? userDocuments : []}
+        documents={currentUser ? userDocuments : KNOWLEDGE_BASE.documents}
         onUpload={handleUpload}
         onRemove={handleRemoveDoc}
         onUpdate={handleUpdateDoc}
@@ -251,12 +332,33 @@ const App: React.FC = () => {
         isGuest={!currentUser}
       />
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onSuccess={handleAuthSuccess}
-      />
-
+      {error && (
+        <div role="alert">
+          {error} <button onClick={() => setError("")}>Dismiss</button>
+        </div>
+      )}
+      {sync === "Sync failed" && (
+        <div role="alert">
+          Could not load your documents. Only sample data is available.{" "}
+          <button
+            className="underline"
+            onClick={() => {
+              setSync("Loading");
+              setRetry((r) => r + 1);
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {hidden && (
+        <p role="status">
+          Personal documents are excluded from search.{" "}
+          <button className="underline" onClick={() => setHidden(false)}>
+            Include them
+          </button>
+        </p>
+      )}
       <header className="max-w-7xl mx-auto mb-10 flex flex-col md:flex-row justify-between items-end border-b border-slate-800 pb-6 gap-6">
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-2">
@@ -266,9 +368,9 @@ const App: React.FC = () => {
             </h1>
           </div>
           <p className="text-slate-500 text-sm max-w-2xl leading-relaxed">
-            Multi-agent RAG engine with Firebase-backed cloud persistence.
-            Authenticate to sync your knowledge assets across the temporal
-            containment zone.
+            {currentUser
+              ? import.meta.env.VITE_LOCAL_EXCERPTS === "true" ? "Personal documents sync with Firebase. Answers use direct excerpts from your documents and the sample library." : "Personal documents sync with Firebase. Queries and relevant passages may be sent to Gemini."
+              : "Ask a question about the sample documents. Guest answers use direct source excerpts."}
           </p>
         </div>
 
@@ -287,7 +389,7 @@ const App: React.FC = () => {
                     {currentUser.name}
                   </span>
                   <span className="text-[9px] text-cyan-500 uppercase tracking-tighter">
-                    Verified Identity
+                    Signed in
                   </span>
                 </div>
                 <button
@@ -312,7 +414,8 @@ const App: React.FC = () => {
               </div>
             ) : (
               <button
-                onClick={() => setIsAuthModalOpen(true)}
+                onClick={openLogin}
+                disabled={!configured}
                 className="bg-slate-900 border border-slate-800 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-400 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-xl flex items-center gap-3 group"
               >
                 <svg
@@ -328,7 +431,9 @@ const App: React.FC = () => {
                     d="M12 11c0 2.21-1.79 4-4 4s-4-1.79-4-4 1.79-4 4-4 4 1.79 4 4zM16 7a2 2 0 110-4 2 2 0 010 4zM20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"
                   />
                 </svg>
-                Authorize Access
+                {configured
+                  ? "Authorize Access"
+                  : "Guest mode • Firebase unavailable"}
               </button>
             )}
           </div>
@@ -339,7 +444,7 @@ const App: React.FC = () => {
                 className={`w-1.5 h-1.5 rounded-full ${isProcessing ? "bg-cyan-500 animate-pulse shadow-[0_0_5px_cyan]" : "bg-green-500 shadow-[0_0_5px_green]"}`}
               ></div>
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                Cloud {isProcessing ? "Active" : "Standby"}
+                {sync}
               </span>
             </div>
 
@@ -455,6 +560,7 @@ const App: React.FC = () => {
                     </div>
                     <textarea
                       placeholder={`Custom Instructions: ${agent.hint}`}
+                      maxLength={4000}
                       value={(config as any)[agent.key].systemInstruction}
                       onChange={(e) =>
                         updateAgentConfig(
@@ -493,16 +599,18 @@ const App: React.FC = () => {
               </div>
               <input
                 type="text"
+                aria-label="Ask a question"
+                maxLength={4000}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Submit inquiry to the knowledge engine..."
-                className="w-full bg-transparent text-slate-100 px-4 py-4 focus:outline-none placeholder-slate-700 font-medium text-lg"
+                className="min-w-0 w-full bg-transparent text-slate-100 px-4 py-4 focus:outline-none placeholder-slate-700 font-medium text-lg"
                 disabled={isProcessing}
               />
               <button
                 type="submit"
                 disabled={isProcessing || !input.trim()}
-                className={`mr-2 px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all
+                className={`mr-2 px-3 md:px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all
                   ${
                     isProcessing || !input.trim()
                       ? "bg-slate-800 text-slate-600 cursor-not-allowed"
@@ -541,7 +649,7 @@ const App: React.FC = () => {
           </div>
         </div>
 
-        <div className="lg:col-span-4 flex flex-col gap-8 h-[calc(100vh-14rem)] sticky top-8">
+        <div className="lg:col-span-4 flex flex-col gap-8 h-[52rem] lg:h-[max(38rem,calc(100vh-14rem))] lg:sticky top-8">
           <div className="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
             <KnowledgeBaseViewer
               documents={currentUser ? userDocuments : []}
@@ -549,7 +657,8 @@ const App: React.FC = () => {
               onUpload={handleUpload}
               onRemove={handleRemoveDoc}
               onUpdate={handleUpdateDoc}
-              onClear={handleClearDocs}
+              onClear={() => setHidden((v) => !v)}
+              hidden={hidden}
               onOpenManage={() => setIsKBModalOpen(true)}
               isGuest={!currentUser}
             />
@@ -561,6 +670,6 @@ const App: React.FC = () => {
       </main>
     </div>
   );
-};
+}
 
 export default App;

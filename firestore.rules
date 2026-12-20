@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function mine(data) { return signedIn() && data.userId == request.auth.uid; }
+    match /users/{uid} {
+      allow get: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.id == uid
+        && request.resource.data.keys().hasOnly(['id','name','username','email','mobile','location'])
+        && request.resource.data.name is string
+        && request.resource.data.username is string;
+    }
+    match /documents/{id} {
+      allow read, delete: if mine(resource.data);
+      allow create: if mine(request.resource.data)
+        && request.resource.data.keys().hasOnly(['id','userId','content','source','createdAt','position'])
+        && request.resource.data.id == id
+        && request.resource.data.source is string && request.resource.data.source.size() > 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.position is int
+        && validContent();
+      function validContent() {
+        return request.resource.data.content is string
+          && request.resource.data.content.size() > 0 && request.resource.data.content.size() <= 100000;
+      }
+      allow update: if mine(resource.data) && mine(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content','updatedAt'])
+        && request.resource.data.updatedAt == request.time && validContent();
+    }
+  }
+}

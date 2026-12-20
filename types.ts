@@ -31,7 +31,6 @@ export interface User {
   mobile?: string;
   location?: string;
   username: string;
-  password?: string; // Stored in plain text for this mock, would be hashed in production
 }
 
 export interface FactCheckResult {
@@ -60,6 +59,7 @@ export interface PipelineState {
   retrievedChunks: DocumentChunk[];
   filteredChunks: DocumentChunk[];
   generatedAnswer: string;
+  evidence?: {source:string; id:string; text:string}[];
   factCheck: FactCheckResult | null;
   verificationStatus?: 'verified' | 'heuristic' | 'unavailable';
   verificationMessage?: string;

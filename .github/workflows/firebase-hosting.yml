@@ -1,0 +1,55 @@
+name: Test and release Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: rag-systems-fe509-live
+  cancel-in-progress: false
+
+jobs:
+  hosting:
+    if: github.repository == 'KowshikSuggala25/Self-Evaluating-RAG' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run lint && npm run lint --prefix functions && npm test
+      - run: node scripts/build-spark.mjs
+      - name: Check deployment configuration
+        env:
+          PROVIDER: ${{ vars.FIREBASE_IDENTITY_PROVIDER }}
+          ACCOUNT: ${{ vars.FIREBASE_DEPLOY_ACCOUNT }}
+        run: |
+          if [ -z "$PROVIDER" ] || [ -z "$ACCOUNT" ]; then
+            echo "::error::Configure the Firebase deployment identity before releasing."
+            exit 1
+          fi
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: rag-systems-fe509
+          workload_identity_provider: ${{ vars.FIREBASE_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.FIREBASE_DEPLOY_ACCOUNT }}
+      - name: Publish only the existing Spark website
+        run: npx --yes firebase-tools@14.27.0 deploy --project rag-systems-fe509 --config firebase.spark.json --only hosting --non-interactive
+      - name: Verify the live entry page
+        run: |
+          for i in {1..8}; do
+            if curl -fsS --max-time 15 "https://rag-systems-fe509.web.app/?release=$GITHUB_SHA-$i" | cmp -s - dist/index.html; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::The hosted page did not match this release."
+          exit 1

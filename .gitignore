@@ -39,3 +39,5 @@ functions/node_modules/
 *.njsproj
 *.sln
 *.sw?
+!.env.spark
+gha-creds-*.json

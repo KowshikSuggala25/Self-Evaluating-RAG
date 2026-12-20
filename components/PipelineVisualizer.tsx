@@ -30,7 +30,7 @@ const PipelineVisualizer: React.FC<Props> = ({ status }) => {
         {/* Active Progress Bar */}
         <div 
           className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-cyan-500 rounded-full transition-all duration-500 -z-0"
-          style={{ width: `${Math.max(0, (currentIndex / (stages.length - 1)) * 100)}%` }}
+          style={{ width: `${Math.min(100, Math.max(0, (currentIndex / (stages.length - 1)) * 100))}%` }}
         ></div>
 
         {stages.map((stage, index) => {
