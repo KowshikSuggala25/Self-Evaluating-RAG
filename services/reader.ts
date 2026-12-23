@@ -81,5 +81,20 @@ export async function readDocuments(query: string, docs: DocumentChunk[], read: 
     const text = best.parent.content;
     return { ...best, answer: text, evidence: { ...best.evidence, text } };
   }
+  // Expand only after ranking. The generator can resolve references in the
+  // selected passage without pooling sentences from unrelated sources.
+  const body = best.parent.content;
+  const focus = best.evidence.text;
+  const index = body.indexOf(focus);
+  if (index >= 0 && focus.length < body.length) {
+    const before = body.slice(Math.max(0,index-240),index).trim();
+    const after = body.slice(index+focus.length,index+focus.length+240).trim();
+    return {...best, context: [
+      "Source: " + best.parent.source,
+      before && "Preceding text: " + before,
+      "Evidence: " + focus,
+      after && "Following text: " + after,
+    ].filter(Boolean).join("\n")};
+  }
   return best;
 }

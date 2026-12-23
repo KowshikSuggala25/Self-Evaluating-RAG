@@ -77,6 +77,25 @@ await run("CGPA of 12345A000", no, grades);
 await run(gradeQuery,no,[grades[0],{...grades[1],content:grades[1].content.replace("7.64 ","")}]);
 await run(gradeQuery,no,[...grades,{...grades[1],id:"d",content:"2 12345A000B Example Two CSE 9.11"}]);
 await run(gradeQuery,/^7\.64$/,[grades[0],{...grades[1],content:"2 12345A"},{id:"e",source:"Grades.pdf",content:"000B Example Two CSE 7.64"}]);
+const records = [
+  {id:"r1",source:"North_List of Students.pdf",content:"S No Roll No Name Branch CGPA 1 12345A0001 Example A CS 7.42 2 12345A"},
+  {id:"r2",source:"North_List of Students.pdf",content:"0002 Example B CS 7.421 3 12345A0003 Example C IT 7"},
+  {id:"r3",source:"North_List of Students.pdf",content:".42 4 12345A0004 Example D CS 7.4"},
+];
+const lookup = "Which roll numbers have 7.420 CGPA in North eligible list?";
+const many = await run(lookup,/^12345A0001\n12345A0003$/, [...records,...grades]);
+assert.equal(many.evidence!.length,3);
+assert.match(many.verificationMessage!,/4 checked/);
+await run("CGPA = 7.4, show roll nos",/^12345A0004$/,records);
+await run("Serial numbers with CGPA 7.42",/^1\n3$/,records);
+await run("roll numbers with CGPA 7.42",no,[...records,...grades]);
+await run("roll numbers with CGPA above 7.42",no,records);
+await run("roll numbers with CGPA 7.43",no,records);
+await run("roll numbers with CGPA 7.42 from East",no,records);
+await run(lookup,no,[records[0],records[2]]);
+const staff = [{id:"staff",source:"team.pdf",content:"Serial Number Employee ID Name Score 1 AB001 One 12 2 AB002 Two 19 3 AB003 Three 12"}];
+await run("Give employee IDs where score equals 12",/^AB001\nAB003$/,staff);
+await run("Score of AB002",/^19$/,staff);
 const file = {
   id: "example",
   source: "Product Support Engineer - JD.PDF",
