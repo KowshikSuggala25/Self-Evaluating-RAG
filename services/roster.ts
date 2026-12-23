@@ -109,7 +109,7 @@ function normalize(s:string) {
 
 export function tableLookup(query:string, docs:DocumentChunk[]) {
   const q = normalize(query);
-  const tokens = q.match(/[a-z0-9]+(?:\.\d+)?/g) ?? [];
+  const tokens: string[] = q.match(/[a-z0-9]+(?:\.\d+)?/g) ?? [];
   if (!tokens.some(t => /\d/.test(t))) return null;
   const groups = new Map<string,DocumentChunk[]>();
   for (const doc of docs) {
