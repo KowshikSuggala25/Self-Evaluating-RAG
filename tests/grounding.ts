@@ -4,6 +4,13 @@ import { INITIAL_SUGGESTIONS, KNOWLEDGE_BASE } from "../constants";
 import { PipelineState, PipelineStatus } from "../types";
 import { requestBody } from "../functions/geminiRequest.mjs";
 
+import { pipeline } from "@huggingface/transformers";
+const reader = await pipeline("question-answering", "./public/assets/reader-c41ae84-3.8.1/qa", {
+  dtype: "q8", local_files_only: true, session_options: { intraOpNumThreads: 2 },
+});
+const generator = await pipeline("text2text-generation", "./public/assets/reader-c41ae84-3.8.1/t5", {
+  dtype: "q8", local_files_only: true, session_options: { intraOpNumThreads: 2 },
+});
 const agent = { temperature: 0 };
 const config = {
   minConsistencyScore: 0.8,
@@ -39,13 +46,15 @@ async function run(query: string, expected: RegExp, documents = docs) {
       Object.assign(state, partial);
     },
     () => {},
+    () => true,
+    async () => async (q, c) => await reader(q, c) as {answer: string; score: number},
+    async (prompt) => {
+      const output = await generator(prompt, {max_new_tokens: 48, do_sample: false});
+      return (output[0] as {generated_text:string}).generated_text;
+    },
   );
   assert.equal(state.status, PipelineStatus.COMPLETE);
-  assert.match(
-    state.generatedAnswer,
-    expected,
-    query + " => " + state.generatedAnswer,
-  );
+  assert.match(state.generatedAnswer, expected, query + " => " + state.generatedAnswer);
   for (const p of state.evidence ?? [])
     assert.ok(
       documents.some((d) => d.id === p.id && d.content.includes(p.text)),
@@ -54,8 +63,18 @@ async function run(query: string, expected: RegExp, documents = docs) {
   return state;
 }
 const no = /couldn’t confirm/;
+const file = {
+  id: "example",
+  source: "Product Support Engineer - JD.PDF",
+  content: "Juspay is in the centre of this growth with its API backend & SDK on mobile which process more than 40 lakh transactions per day in more than 150M phones.",
+};
+const question = "What is the role of juspay is hiring";
+assert.equal((await run(question, /^Product Support Engineer$/, [file])).verificationStatus, "grounded");
+await run(question, /^Data Analyst$/, [{...file, source: "Data Analyst - JD.PDF"}]);
+await run("What is the salary of Juspay?", no, [file]);
+await run(question, no, docs);
 const expected = [
-  /^Operating temperature must be maintained below 3 Kelvin\./,
+  /below 3 Kelvin/i,
   /Global Science Directorate/,
   /coffee back into beans/,
   /liquid helium, not water/,

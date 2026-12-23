@@ -145,10 +145,8 @@ function Workspace({
 
   const allDocuments = useMemo(
     () =>
-      hidden
-        ? KNOWLEDGE_BASE.documents
-        : [...userDocuments, ...KNOWLEDGE_BASE.documents],
-    [userDocuments, hidden],
+      currentUser ? (hidden ? [] : userDocuments) : KNOWLEDGE_BASE.documents,
+    [currentUser, userDocuments, hidden],
   );
   const invalidate = useCallback(() => {
     version.current++;
@@ -339,7 +337,7 @@ function Workspace({
       )}
       {sync === "Sync failed" && (
         <div role="alert">
-          Could not load your documents. Only sample data is available.{" "}
+          Could not load your documents. Retry before searching.{" "}
           <button
             className="underline"
             onClick={() => {
@@ -369,8 +367,8 @@ function Workspace({
           </div>
           <p className="text-slate-500 text-sm max-w-2xl leading-relaxed">
             {currentUser
-              ? import.meta.env.VITE_LOCAL_EXCERPTS === "true" ? "Personal documents sync with Firebase. Answers use direct excerpts from your documents and the sample library." : "Personal documents sync with Firebase. Queries and relevant passages may be sent to Gemini."
-              : "Ask a question about the sample documents. Guest answers use direct source excerpts."}
+              ? import.meta.env.VITE_LOCAL_EXCERPTS === "true" ? "Answers come only from your files and their filenames. The first search downloads roughly 200 MB of language models to your browser." : "Personal documents sync with Firebase. Queries and relevant passages may be sent to Gemini."
+              : "Ask a question about the sample documents. Guest searches use a local model and sample files only."}
           </p>
         </div>
 
@@ -623,7 +621,7 @@ function Workspace({
             </form>
           </div>
 
-          {pipelineState.status === PipelineStatus.IDLE && (
+          {!currentUser && pipelineState.status === PipelineStatus.IDLE && (
             <div className="flex flex-wrap gap-3">
               {INITIAL_SUGGESTIONS.map((s, i) => (
                 <button
@@ -653,7 +651,7 @@ function Workspace({
           <div className="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
             <KnowledgeBaseViewer
               documents={currentUser ? userDocuments : []}
-              inbuiltDocs={KNOWLEDGE_BASE.documents}
+              inbuiltDocs={currentUser ? [] : KNOWLEDGE_BASE.documents}
               onUpload={handleUpload}
               onRemove={handleRemoveDoc}
               onUpdate={handleUpdateDoc}

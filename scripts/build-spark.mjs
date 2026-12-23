@@ -1,3 +1,4 @@
+import "./prepare-reader.mjs";
 import { build } from 'vite';
 import { readFile } from 'node:fs/promises';
 

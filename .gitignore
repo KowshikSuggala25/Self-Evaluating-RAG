@@ -41,3 +41,4 @@ functions/node_modules/
 *.sw?
 !.env.spark
 gha-creds-*.json
+/public/assets/reader-*/

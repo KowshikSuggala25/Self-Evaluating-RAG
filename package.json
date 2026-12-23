@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/prepare-reader.mjs",
+    "prebuild": "node scripts/prepare-reader.mjs",
+    "pretest": "node scripts/prepare-reader.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
@@ -11,11 +14,12 @@
     "deploy": "npm run build && firebase deploy --only firestore:rules,functions:geminiProxy,hosting",
     "deploy:hosting": "npm run build && firebase deploy --only hosting",
     "deploy:functions": "firebase deploy --only functions",
-    "test": "esbuild tests/grounding.ts --bundle --platform=node --format=esm --outfile=node_modules/.tmp/grounding.mjs && node node_modules/.tmp/grounding.mjs",
+    "test": "esbuild tests/grounding.ts --bundle --external:@huggingface/transformers --platform=node --format=esm --outfile=node_modules/.tmp/grounding.mjs && node node_modules/.tmp/grounding.mjs",
     "test:firebase": "firebase emulators:exec --project demo-rag --only auth,firestore \"node tests/accounts.mjs && node tests/proxy.cjs && node tests/storage.mjs\"",
     "deploy:spark": "npm run build -- --mode spark && firebase deploy --project rag-systems-fe509 --config firebase.spark.json --only hosting"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "firebase": "^11.0.1",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^4.10.38",

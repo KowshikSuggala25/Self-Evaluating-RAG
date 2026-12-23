@@ -179,3 +179,10 @@ The workflow in `.github/workflows/firebase-hosting.yml` tests the main branch a
 Once per project, review and run `bash scripts/setup-hosting.sh` in Google Cloud Shell as a project administrator. It enables the required APIs, creates a dedicated identity pool and service account, and grants Firebase Hosting Admin on this project. Only the specified repository ID, owner ID, workflow and main branch may use the provider on push or manual dispatch. The Hosting role applies to all Hosting sites within the project. The release command explicitly targets only rag-systems-fe509. The setup does not change billing or Firestore permissions.
 
 After setup, run **Test and release Firebase Hosting** on main from GitHub Actions. Future pushes to main trigger it automatically.
+
+### In-browser document reader
+
+The Spark build runs retrieval, neural passage selection and FLAN-T5 generation locally. Signed-in searches use only enabled personal files. Guests search the sample library. A model selects spans from passage text or filename metadata. A filename citation does not establish that a listing is current. Missing, ambiguous or weak evidence can lead to abstention. The language model can still select an incorrect passage.
+
+The first query loads approximately 200 MB of model and runtime assets from Hosting. Development, tests and builds use scripts/prepare-reader.mjs to cache checksum-verified assets. The weights are [deepset TinyRoBERTa SQuAD2](https://huggingface.co/deepset/tinyroberta-squad2), [quantized ONNX conversion by weakit-v](https://huggingface.co/weakit-v/tinyroberta-squad2-onnx), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The application distributes the converted weights unchanged.
+Generation uses [Google FLAN-T5 Small](https://huggingface.co/google/flan-t5-small) via [Xenova ONNX](https://huggingface.co/Xenova/flan-t5-small), under Apache 2.0. When generation disagrees with the reader, only the source excerpt is displayed.

@@ -82,7 +82,7 @@ const ResultCard: React.FC<Props> = ({ state }) => {
           </div>
         )}
 
-        {showFallbackInfo && state.verificationMessage && (
+        {(showFallbackInfo || state.verificationStatus === "grounded") && state.verificationMessage && (
           <div className="mt-4 bg-amber-950/30 border border-amber-800/70 rounded-lg px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
             <svg
               className="w-4 h-4 mt-0.5 shrink-0 text-amber-400"
@@ -97,7 +97,7 @@ const ResultCard: React.FC<Props> = ({ state }) => {
                 d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z"
               />
             </svg>
-            <span>{state.verificationMessage}</span>
+            <span>{state.verificationMessage} <a className="underline" href="https://huggingface.co/weakit-v/tinyroberta-squad2-onnx" target="_blank" rel="noreferrer">deepset TinyRoBERTa · weakit-v ONNX</a> · <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></span>
           </div>
         )}
 

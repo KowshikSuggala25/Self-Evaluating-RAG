@@ -6,7 +6,8 @@ import {
   DocumentChunk,
 } from "../types";
 import { checkRelevance, generateAnswer, verifyFact } from "./gemini";
-import { extract, numbersSupported, passages, retrieve } from "./evidence";
+import { browserReader, generateLocal, readDocuments } from "./reader";
+import { numbersSupported, passages, retrieve } from "./evidence";
 
 export async function runRAGPipeline(
   query: string,
@@ -15,6 +16,8 @@ export async function runRAGPipeline(
   updateState: (partial: Partial<PipelineState>) => void,
   addLog: (msg: string, stage: string, data?: unknown) => void,
   active: () => boolean = () => true,
+  loadReader = browserReader,
+  generate = generateLocal,
 ) {
   const abstain = (reason: string) => {
     addLog(reason, "DECISION");
@@ -47,46 +50,56 @@ export async function runRAGPipeline(
       status: PipelineStatus.FILTERING,
       retrievedChunks: candidates,
     });
+    if (!documents.length) return abstain("No files are available. Add a document or enable personal search.");
     if (!candidates.length) return abstain("No matching passages were found.");
 
-    const local = (failure: {
-      error: string;
-      isBlocked?: boolean;
-      isRateLimited?: boolean;
-      retryAfterSec?: number;
-    }) => {
-      if (failure.isBlocked)
-        return abstain("The model returned no usable content.");
-      const docs = candidates.filter((c) => c.isRelevant);
+    const local = async (failure: {isBlocked?: boolean}) => {
+      if (failure.isBlocked) return abstain("The model returned no usable content.");
+      if (!active()) return;
+
+      addLog("Loading the document reader on this device…", "FILTERING");
+      const read = await loadReader();
+      if (!active()) return;
+      addLog("Reading matching passages and filenames…", "FILTERING");
+      const match = await readDocuments(query, candidates, read, config.minConsistencyScore, active);
+      if (!active()) return;
+      const reviewed = candidates.map(doc => ({
+        ...doc,
+        isRelevant: doc.id === match?.evidence.id,
+        relevanceReasoning: doc.id === match?.evidence.id
+          ? "The reader selected text from this source."
+          : "No unique answer selected from this passage.",
+      }));
       updateState({
-        retrievedChunks: candidates,
-        filteredChunks: docs,
-        status: PipelineStatus.VERIFYING,
+        retrievedChunks: reviewed,
+        filteredChunks: reviewed.filter(doc => doc.isRelevant),
+        status: PipelineStatus.GENERATING,
       });
-      const match = extract(query, docs);
-      if (!match)
-        return abstain(
-          "Local search found no unambiguous passage covering the question.",
-        );
-      // The excerpt and adjacent context must collectively cover the search terms.
-      // This measures lexical coverage, never a probability of correctness.
-      const coverage = match.coverage;
-      if (coverage < config.minConsistencyScore)
-        return abstain("Excerpt coverage fell below the configured threshold.");
-      const reason = failure.isRateLimited
-        ? "Gemini quota reached." +
-          (failure.retryAfterSec ? ` Retry in ${failure.retryAfterSec}s.` : "")
-        : "Model verification unavailable.";
-      addLog("Showing original source text only.", "DECISION");
+      if (!match) return abstain("No clear answer was supported by the files. Try a more specific question.");
+      addLog("Generating from the selected file context with FLAN-T5…", "GENERATION");
+      const prompt = "Answer the question based on the context. Context: " +
+        match.context + " Question: " + query + (query.endsWith("?") ? "" : "?");
+      const draft = (await generate(prompt)).trim();
+      if (!active()) return;
+      updateState({status: PipelineStatus.VERIFYING});
+      // Preserve bounds, negations and named entities. Never show an unsupported draft.
+      const normalize = (text: string) => text.trim().replace(/[.]$/, "").toLowerCase();
+      const agrees = !!draft && normalize(draft) === normalize(match.answer);
+      addLog(agrees ? "Generated answer agrees with the source selection."
+        : "Draft did not match the reader. Showing cited source text only.", "VERIFICATION");
       updateState({
         status: PipelineStatus.COMPLETE,
-        verificationStatus: "heuristic",
-        verificationMessage:
-          reason + " This is a direct excerpt. Check the source for context.",
-        generatedAnswer: match.evidence.at(-1)!.text,
-        evidence: match.evidence,
+        verificationStatus: agrees ? "grounded" : "heuristic",
+        verificationMessage: (agrees ? "Generated locally and matched against " :
+          "The draft could not be confirmed. Showing text from ") +
+          (match.fromTitle ? "the uploaded filename." : "the cited passage."),
+        generatedAnswer: agrees && !match.fromTitle ? draft : match.answer,
+        evidence: [match.evidence],
       });
     };
+
+    if (typeof window !== "undefined" && import.meta.env.VITE_LOCAL_EXCERPTS === "true")
+      return await local({});
 
     const reviewed: DocumentChunk[] = [];
     for (const doc of candidates) {
@@ -96,7 +109,7 @@ export async function runRAGPipeline(
         query,
         config.relevanceAgent,
       );
-      if ("error" in result) return local(result);
+      if ("error" in result) return await local(result);
       reviewed.push({
         ...doc,
         isRelevant: result.isRelevant,
@@ -116,7 +129,7 @@ export async function runRAGPipeline(
     const pool = passages(relevant);
     if (!active()) return;
     const draft = await generateAnswer(pool, query, config.generatorAgent);
-    if ("error" in draft) return local(draft);
+    if ("error" in draft) return await local(draft);
     const evidence = [...new Set(draft.citations)].map((n) => pool[n - 1]);
     if (
       !draft.answer.trim() ||
@@ -141,7 +154,7 @@ export async function runRAGPipeline(
       evidence,
       config.factCheckAgent,
     );
-    if ("error" in result) return local(result);
+    if ("error" in result) return await local(result);
     const { score, hallucinationDetected, reasoning } = result;
     if (hallucinationDetected || score < config.minConsistencyScore)
       return abstain(
