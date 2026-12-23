@@ -6,11 +6,12 @@ export type Reader = (query: string, context: string) => Promise<{answer: string
 async function loadRuntime() {
   const root = "/assets/reader-c41ae84-3.8.1/";
   const { env, pipeline } = await import(/* @vite-ignore */ root + "transformers.min.js");
+  env.allowLocalModels = true;
   env.allowRemoteModels = false;
   env.localModelPath = root;
-  env.backends.onnx.wasm.wasmPaths = root;
+  env.backends.onnx.wasm.wasmPaths = new URL(root, location.origin).href;
   env.backends.onnx.wasm.numThreads = 1;
-  env.backends.onnx.wasm.proxy = true;
+  env.backends.onnx.wasm.proxy = false;
   return pipeline;
 }
 export type Generate = (prompt: string) => Promise<string>;
