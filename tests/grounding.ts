@@ -69,6 +69,21 @@ const file = {
   content: "Juspay is in the centre of this growth with its API backend & SDK on mobile which process more than 40 lakh transactions per day in more than 150M phones.",
 };
 const question = "What is the role of juspay is hiring";
+const countQuestion = "how many members are present totally";
+const roster = Array.from({length:12}, (_,i) => ({
+  source: "Campus List of Students.pdf", id: "row-" + i,
+  content: (i === 0 ? "S No Roll No Name of the Student Branch " : "") +
+    (i+1) + " 12345A" + String(i).padStart(4,"0") + " Example Student 8.5",
+}));
+const split = roster.map(d=>({...d}));
+split[3].content = "4 1234";
+split[4].content = "5A0003 Example Student 8.5 " + split[4].content;
+const counted = await run(countQuestion, /^12 people listed/, [...split, roster[5], file]);
+assert.equal(counted.verificationStatus, "counted");
+await run("How many students are there?", /^9 people listed/, roster.slice(0,9));
+await run(countQuestion, no, roster.filter((_,i)=>i!==4));
+await run(countQuestion, no, [...roster, {...roster[0],source:"Other.pdf"}]);
+await run(countQuestion, /^11 people listed/, [...roster.slice(0,11), {...roster[11],content:"12 12345A0001 Example Student"}]);
 assert.equal((await run(question, /^Product Support Engineer$/, [file])).verificationStatus, "grounded");
 await run(question, /^Data Analyst$/, [{...file, source: "Data Analyst - JD.PDF"}]);
 await run("What is the salary of Juspay?", no, [file]);

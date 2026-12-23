@@ -6,6 +6,7 @@ import {
   DocumentChunk,
 } from "../types";
 import { checkRelevance, generateAnswer, verifyFact } from "./gemini";
+import { rosterTotal } from "./roster";
 import { browserReader, generateLocal, readDocuments } from "./reader";
 import { numbersSupported, passages, retrieve } from "./evidence";
 
@@ -44,6 +45,32 @@ export async function runRAGPipeline(
       retrievedChunks: [],
       filteredChunks: [],
     });
+    const roster = rosterTotal(query, documents);
+    if (roster && "error" in roster) return abstain(roster.error);
+    if (roster && "count" in roster) {
+      const chunks = roster.parts.map(doc => ({...doc, isRelevant:true,
+        relevanceReasoning: "Included in the full table scan. Overlapping rows count once."}));
+      const summary = roster.count + " unique identifiers across " + roster.rows +
+        " consecutively numbered rows in " + roster.source + ".";
+      addLog(summary, "RETRIEVAL");
+      updateState({status:PipelineStatus.GENERATING, retrievedChunks:chunks, filteredChunks:chunks});
+      if (!active()) return;
+      const draft = await generate("Answer with the number only. Context: " + summary +
+        " Column headings: " + roster.evidence.text + ". Question: " + query).catch(() => "");
+      if (!active()) return;
+      const agrees = draft.trim().replace(/\.$/, "") === String(roster.count);
+      addLog(agrees ? "Generated count matches the unique IDs." : "Used the independently calculated count.", "VERIFICATION");
+      updateState({
+        status: PipelineStatus.COMPLETE,
+        generatedAnswer: (agrees ? draft.trim().replace(/\.$/, "") : String(roster.count)) +
+          " people listed in " + roster.source,
+        verificationStatus: "counted",
+        verificationMessage: "Counted distinct IDs across " + chunks.length +
+          " chunks and checked serial numbers 1–" + roster.rows + ". The list does not confirm attendance.",
+        evidence:[roster.evidence],
+      });
+      return;
+    }
     const candidates = retrieve(query, documents);
     addLog(`Retrieved ${candidates.length} matching chunks.`, "RETRIEVAL");
     updateState({

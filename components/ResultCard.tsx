@@ -40,7 +40,7 @@ const ResultCard: React.FC<Props> = ({ state }) => {
       >
         <div className="flex justify-between items-start mb-4">
           <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider">
-            {showFallbackInfo ? "Source excerpt" : "Generated Answer"}
+            {state.verificationStatus === "counted" ? "Roster total" : showFallbackInfo ? "Source excerpt" : "Generated Answer"}
           </h3>
           {state.status === PipelineStatus.GENERATING && (
             <span className="flex items-center gap-2 text-xs text-cyan-400 animate-pulse">
@@ -82,6 +82,9 @@ const ResultCard: React.FC<Props> = ({ state }) => {
           </div>
         )}
 
+        {state.verificationStatus === "counted" && (
+          <p className="mt-4 text-sm text-cyan-200">{state.verificationMessage}</p>
+        )}
         {(showFallbackInfo || state.verificationStatus === "grounded") && state.verificationMessage && (
           <div className="mt-4 bg-amber-950/30 border border-amber-800/70 rounded-lg px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
             <svg

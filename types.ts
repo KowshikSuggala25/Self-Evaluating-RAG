@@ -61,7 +61,7 @@ export interface PipelineState {
   generatedAnswer: string;
   evidence?: {source:string; id:string; text:string}[];
   factCheck: FactCheckResult | null;
-  verificationStatus?: 'verified' | 'grounded' | 'heuristic' | 'unavailable';
+  verificationStatus?: 'verified' | 'counted' | 'grounded' | 'heuristic' | 'unavailable';
   verificationMessage?: string;
   logs: LogEntry[];
   error?: string;
