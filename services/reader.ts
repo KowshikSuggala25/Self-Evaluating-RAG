@@ -43,7 +43,12 @@ export function browserReader() {
 export async function readDocuments(query: string, docs: DocumentChunk[], read: Reader,
   threshold: number, active: () => boolean) {
   const units = passages(docs).map(p => ({id:p.id, source:p.source, content:p.text}));
-  const contexts = [...retrieve(query, units), ...docs.slice(0, 3)];
+  // Include the best passage per source as well as high-ranking passages.
+  // A long file with repeated titles should not crowd out other files.
+  const ranked = retrieve(query, units, units.length);
+  const firstPerSource = ranked.filter((p, i) => ranked.findIndex(x => x.source === p.source) === i);
+  const contexts = [...ranked.slice(0, 12), ...firstPerSource, ...docs.slice(0, 5)];
+  const requiredNumbers = query.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
   const results = [];
   const seen = new Set<string>();
   for (const {id, source, content} of contexts) {
@@ -53,6 +58,8 @@ export async function readDocuments(query: string, docs: DocumentChunk[], read: 
     seen.add(key);
     const title = source.replace(/\.[a-z]{2,5}$/i, "").split(/\s+[-–—|]\s+/)[0].trim();
     const context = "The title is " + title + ". " + content;
+    const numbers = new Set((source + " " + content).replace(/_/g, " ").match(/\b\d+(?:\.\d+)?\b/g) ?? []);
+    if (requiredNumbers.some(n => !numbers.has(n))) continue;
     const prediction = await read(query, context);
     const answer = prediction.answer.trim();
     if (!answer || !Number.isFinite(prediction.score) || prediction.score < 0.12) continue;

@@ -40,7 +40,7 @@ const ResultCard: React.FC<Props> = ({ state }) => {
       >
         <div className="flex justify-between items-start mb-4">
           <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider">
-            {state.verificationStatus === "counted" ? "Roster total" : showFallbackInfo ? "Source excerpt" : "Generated Answer"}
+            {state.verificationStatus === "counted" ? "Roster result" : showFallbackInfo ? "Source excerpt" : "Generated Answer"}
           </h3>
           {state.status === PipelineStatus.GENERATING && (
             <span className="flex items-center gap-2 text-xs text-cyan-400 animate-pulse">

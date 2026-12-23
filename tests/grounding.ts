@@ -79,6 +79,26 @@ const split = roster.map(d=>({...d}));
 split[3].content = "4 1234";
 split[4].content = "5A0003 Example Student 8.5 " + split[4].content;
 const counted = await run(countQuestion, /^12 people listed/, [...split, roster[5], file]);
+const companyQuestion = "what the company list that has 500 students";
+function makeList(source:string, size:number) {
+  return Array.from({length:size},(_,i) => ({
+    id:source + i, source,
+    content:(i===0?"S No Roll No Name of the Student Branch ":"")+
+      (i+1)+" 12345A"+String(i).padStart(4,"0")+" Example Student 8.5",
+  }));
+}
+const large = makeList("2027_LTM_List of Students.pdf",500);
+const smaller = makeList("2026_North Star_List of Students.pdf",23);
+const companyAnswer = await run(companyQuestion,/^LTM$/, [file,...smaller,...large,large[7]]);
+assert.match(companyAnswer.verificationMessage!,/500 distinct/);
+assert.equal(companyAnswer.evidence![0].source,large[0].source);
+await run("Which company has 23 students?",/^North Star$/, [...large,...smaller]);
+await run(companyQuestion,no,large.slice(0,499));
+await run(companyQuestion,no,[...large,...makeList("Other List of Students.pdf",500)]);
+await run("Which company list has 12 students?",no,roster);
+await run("Which company has 500 students?",no,large.filter((_,i)=>i!==167));
+await run("Which company hired 500 students?",no,large);
+await run(companyQuestion,/^NewCo$/,makeList("2027_NewCo_List of Students.pdf",500));
 assert.equal(counted.verificationStatus, "counted");
 await run("How many students are there?", /^9 people listed/, roster.slice(0,9));
 await run(countQuestion, no, roster.filter((_,i)=>i!==4));

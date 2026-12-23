@@ -55,23 +55,32 @@ export async function runRAGPipeline(
       addLog(summary, "RETRIEVAL");
       updateState({status:PipelineStatus.GENERATING, retrievedChunks:chunks, filteredChunks:chunks});
       if (!active()) return;
-      const draft = await generate("Answer with the number only. Context: " + summary +
+      const target = roster.label ?? String(roster.count);
+      const instruction = roster.label
+        ? "Copy the organization name exactly from the matching filename."
+        : "Answer with the number only.";
+      const draft = await generate(instruction + " Context: " + summary +
         " Column headings: " + roster.evidence.text + ". Question: " + query).catch(() => "");
       if (!active()) return;
-      const agrees = draft.trim().replace(/\.$/, "") === String(roster.count);
-      addLog(agrees ? "Generated count matches the unique IDs." : "Used the independently calculated count.", "VERIFICATION");
+      const proposed = draft.trim().replace(/\.$/, "");
+      const agrees = proposed === target;
+      addLog(agrees ? "Generated answer matches the roster evidence." :
+        "Used the checked source value instead of the model draft.", "VERIFICATION");
+      const value = agrees ? proposed : target;
       updateState({
         status: PipelineStatus.COMPLETE,
-        generatedAnswer: (agrees ? draft.trim().replace(/\.$/, "") : String(roster.count)) +
-          " people listed in " + roster.source,
+        generatedAnswer: roster.label ? value : value + " people listed in " + roster.source,
         verificationStatus: "counted",
-        verificationMessage: "Counted distinct IDs across " + chunks.length +
-          " chunks and checked serial numbers 1–" + roster.rows + ". The list does not confirm attendance.",
+        verificationMessage: (roster.label ? "The organization label comes from the filename. " : "") +
+          "Verified " + roster.count + " distinct IDs across " + chunks.length +
+          " chunks and checked serial numbers 1–" + roster.rows + "." +
+          (roster.label ? "" : " The list does not confirm attendance."),
         evidence:[roster.evidence],
       });
       return;
     }
-    const candidates = retrieve(query, documents);
+    const localMode = typeof window !== "undefined" && import.meta.env.VITE_LOCAL_EXCERPTS === "true";
+    const candidates = retrieve(query, documents, localMode ? 32 : 8);
     addLog(`Retrieved ${candidates.length} matching chunks.`, "RETRIEVAL");
     updateState({
       status: PipelineStatus.FILTERING,
@@ -125,7 +134,7 @@ export async function runRAGPipeline(
       });
     };
 
-    if (typeof window !== "undefined" && import.meta.env.VITE_LOCAL_EXCERPTS === "true")
+    if (localMode)
       return await local({});
 
     const reviewed: DocumentChunk[] = [];

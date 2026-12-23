@@ -44,12 +44,12 @@ function terms(text: string) {
   );
 }
 
-export function retrieve(query: string, documents: DocumentChunk[]) {
+export function retrieve(query: string, documents: DocumentChunk[], limit = 8) {
   const focus = [...terms(query)];
   const docs = documents.map((doc) => ({
     doc,
     body: terms(doc.content),
-    title: terms(doc.source),
+    title: terms(doc.source.replace(/\.[a-z]{2,5}$/i, "").replace(/_/g, " ")),
   }));
   const weights = focus.map((term) => ({
     term,
@@ -83,7 +83,7 @@ export function retrieve(query: string, documents: DocumentChunk[]) {
       (a, b) =>
         b.similarityScore - a.similarityScore || a.id.localeCompare(b.id),
     )
-    .slice(0, 8);
+    .slice(0, limit);
 }
 
 export function splitText(text: string) {
