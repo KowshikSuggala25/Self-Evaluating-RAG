@@ -1,7 +1,7 @@
 import type { DocumentChunk } from "../types";
 
 const header = /\b(?:s\.?\s*no|sl\.?\s*no|serial\s*(?:no|number))\.?\s+(?:roll|student|member|employee|registration)\s*(?:no|number|id)\.?\s+name\b/i;
-const words = (s: string) => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+const words = (s: string): string[] => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 // A total is an aggregate over the entire table, not a fact in a top-k passage.
 export function rosterTotal(query: string, docs: DocumentChunk[]) {
