@@ -86,3 +86,51 @@ function scanRoster(source:string, parts:DocumentChunk[]) {
   return {source, parts, count, rows: rows.size, label: null as string | null,
     evidence: {id:first.id, source, text:heading}};
 }
+
+// Flattened PDF tables lose line breaks. Match the exact key and stop at the
+// first numeric field, so a missing cell cannot borrow the next row's grade.
+export function rosterGrade(query: string, docs: DocumentChunk[]) {
+  if (!/\b(?:cgpa|cumulative grade point average)\b/i.test(query)) return null;
+  const ids = [...new Set((query.toUpperCase().match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,24}\b/g) ?? []))];
+  if (!ids.length) return /\broll\s*(?:no|number)\b/i.test(query)
+    ? {error: "Please provide the full roll number."} : null;
+  if (ids.length !== 1) return {error: "Please specify one roll number at a time."};
+  const roll = ids[0];
+  const columns = new RegExp(header.source +
+    "(?:\\s+of\\s+the\\s+student)?(?:\\s+branch)?(?:\\s+B\\.?\\s*Tech)?\\s+CGPA\\b(?=\\s+\\d)", "i");
+  const row = new RegExp(
+    "(?:^|\\s)(\\d{1,6})\\s+" + roll.split("").join("\\s*") +
+    "\\s+([\\p{L} .,'’()&/\\-\\s]{2,160}?)\\s+((?:10(?:\\.0{1,2})?|[0-9](?:\\.\\d{1,2})?))" +
+    "(?=\\s*(?:$|\\[Page\\b|\\d{1,6}\\s+[A-Z0-9]{2,24}\\b))", "giu");
+  const groups = new Map<string,DocumentChunk[]>();
+  for (const doc of docs) {
+    if (!groups.has(doc.source)) groups.set(doc.source, []);
+    groups.get(doc.source)!.push(doc);
+  }
+  const hits = [];
+  for (const [source,parts] of groups) {
+    const heading = parts.find(d => columns.test(d.content));
+    if (!heading) continue;
+    let text = "";
+    const offsets = parts.map(doc => {
+      if (text) text += " ";
+      const start = text.length;
+      text += doc.content;
+      return {doc,start,end:text.length};
+    });
+    for (const match of text.matchAll(row)) {
+      const end = match.index + match[0].length;
+      const start = end - match[0].trimStart().length;
+      const evidence = offsets.filter(p => p.start < end && p.end > start).map(p => ({
+        source, id:p.doc.id,
+        text:text.slice(Math.max(start,p.start),Math.min(end,p.end)).trim(),
+      })).filter(p => p.text);
+      hits.push({roll, serial:match[1], value:match[3], evidence,
+        columns:heading.content.match(columns)![0]});
+    }
+  }
+  if (!hits.length) return {error:"No CGPA cell could be verified for that exact roll number."};
+  if (hits.some(h => Number(h.value) !== Number(hits[0].value)))
+    return {error:"The uploaded rows disagree on the CGPA for that roll number."};
+  return hits[0];
+}

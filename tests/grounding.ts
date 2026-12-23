@@ -63,6 +63,20 @@ async function run(query: string, expected: RegExp, documents = docs) {
   return state;
 }
 const no = /couldn’t confirm/;
+const grades = [
+  {id:"a", source:"Grades.pdf", content:"S No Roll No Name of the Student Branch B.Tech CGPA 1 12345A0001 Example One CSE 9.12"},
+  {id:"b", source:"Grades.pdf", content:"2 12345A000B Example Two CSE 7.64 3 12345A000C Example Three CSE 8.91"},
+  {id:"c", source:"Form.pdf", content:"Rollno 12345A000B Branch CSE"},
+];
+const gradeQuery = "what is cgpa of roll number 12345A000B";
+const result = await run(gradeQuery, /^7\.64$/, grades);
+assert.equal(result.evidence![0].text, "2 12345A000B Example Two CSE 7.64");
+await run("CGPA for 12345a000c?", /^8\.91$/, grades);
+await run("CGPA for 12345A0001", /^9\.12$/, grades);
+await run("CGPA of 12345A000", no, grades);
+await run(gradeQuery,no,[grades[0],{...grades[1],content:grades[1].content.replace("7.64 ","")}]);
+await run(gradeQuery,no,[...grades,{...grades[1],id:"d",content:"2 12345A000B Example Two CSE 9.11"}]);
+await run(gradeQuery,/^7\.64$/,[grades[0],{...grades[1],content:"2 12345A"},{id:"e",source:"Grades.pdf",content:"000B Example Two CSE 7.64"}]);
 const file = {
   id: "example",
   source: "Product Support Engineer - JD.PDF",

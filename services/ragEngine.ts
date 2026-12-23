@@ -6,7 +6,7 @@ import {
   DocumentChunk,
 } from "../types";
 import { checkRelevance, generateAnswer, verifyFact } from "./gemini";
-import { rosterTotal } from "./roster";
+import { rosterGrade, rosterTotal } from "./roster";
 import { browserReader, generateLocal, readDocuments } from "./reader";
 import { numbersSupported, passages, retrieve } from "./evidence";
 
@@ -45,6 +45,32 @@ export async function runRAGPipeline(
       retrievedChunks: [],
       filteredChunks: [],
     });
+    const grade = rosterGrade(query, documents);
+    if (grade && "error" in grade) return abstain(grade.error);
+    if (grade && "value" in grade) {
+      const chunks = grade.evidence.map(p => ({
+        id:p.id, source:p.source, content:p.text, isRelevant:true,
+        relevanceReasoning:"Exact roll number in a roster with a CGPA column.",
+      }));
+      addLog("Located the matching roster row.", "RETRIEVAL");
+      updateState({status:PipelineStatus.GENERATING, retrievedChunks:chunks, filteredChunks:chunks});
+      if (!active()) return;
+      const context = grade.columns + " " + chunks.map(c => c.content).join(" ");
+      const draft = await generate("Answer with the CGPA only. Context: " + context +
+        " Question: " + query).catch(() => "");
+      if (!active()) return;
+      const verified = draft.trim() === grade.value;
+      addLog(verified ? "Generated value matches the CGPA cell." :
+        "Used the exact CGPA cell from the retrieved row.", "VERIFICATION");
+      updateState({
+        status:PipelineStatus.COMPLETE,
+        generatedAnswer:verified ? draft.trim() : grade.value,
+        verificationStatus:"counted",
+        verificationMessage:"Matched roll number " + grade.roll + " to the CGPA column in row " + grade.serial + ".",
+        evidence:grade.evidence,
+      });
+      return;
+    }
     const roster = rosterTotal(query, documents);
     if (roster && "error" in roster) return abstain(roster.error);
     if (roster && "count" in roster) {
